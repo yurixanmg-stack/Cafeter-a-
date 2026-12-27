@@ -1,0 +1,38 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cafetería</title><link rel="manifest" href="manifest.json">
+<style>body{font-family:sans-serif;max-width:600px;margin:auto;padding:12px}input,select,button{font-size:16px;padding:10px;margin:3px 0;box-sizing:border-box}input,select{width:100%}button{background:#6b3f1d;color:#fff;border:0;border-radius:6px}.c{border:1px solid #ccc;border-radius:6px;padding:8px;margin:6px 0}</style>
+<div id="n"></div><div id="v"></div>
+<script>
+let D={cfg:[],cat:[],rec:[],fic:[],us:null},rol;
+try{Object.assign(D,JSON.parse(localStorage.caf1||'{}'))}catch(e){}
+const $=i=>document.getElementById(i),save=()=>{try{localStorage.caf1=JSON.stringify(D)}catch(e){alert('No se pudo guardar')}};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const hash=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))].join('.');
+const f2=x=>(+x||0).toFixed(2),art=c=>D.cat.find(a=>a.cod==c)||{};
+const cfg=k=>(D.cfg.find(c=>c[0].startsWith(k))||[])[1];
+function ficha(f){const mp=D.rec.filter(r=>r.prod==f.cod).reduce((a,r)=>a+r.cant*(art(r.comp).costo||0),0);
+const E=f.rend?mp/f.rend:0,I=E+f.mo+f.cif+E*f.otros/100,K=f.margen<100?I/(1-f.margen/100):0,L=K*(+cfg('Impuesto sobre Ventas')||0),M=K+L,N=f.aplicado||M,O=N-L-I;
+return{mp,E,I,K,L,M,N,O,P:N?O/N:0,Q:N?E/N:0}}
+const btn=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;return b};
+function login(){$('n').innerHTML='';const nuevo=!D.us;$('v').innerHTML='<h2>Cafetería</h2>'+(nuevo?'<p>Cree las contraseñas (mínimo 4 caracteres).</p><input id="a" type="password" placeholder="Administrador"><input id="b" type="password" placeholder="Cajero">':'<select id="u"><option>Administrador</option><option>Cajero</option></select><input id="a" type="password" placeholder="Contraseña">');
+$('v').append(btn('Entrar',async()=>{if(nuevo){const a=$('a').value,b=$('b').value;if(a.length<4||b.length<4||a==b)return alert('Dos contraseñas distintas, de 4 o más');D.us={Administrador:await hash(a),Cajero:await hash(b)};save();return login()}
+if(await hash($('a').value)!=D.us[$('u').value])return alert('Contraseña incorrecta');rol=$('u').value;menu()}))}
+function menu(){$('n').innerHTML='';['Catálogo','Recetas','Fichas','Configuración','Datos','Salir'].forEach(t=>{if(rol=='Cajero'&&!['Catálogo','Salir'].includes(t))return;$('n').append(btn(t,()=>ver(t)),' ')});ver('Catálogo')}
+function form(campos,o,ok){$('v').innerHTML=campos.map(([k,t,op])=>`<label>${t}${op?`<select id="f_${k}">${op.map(x=>`<option value="${esc(x[0])}" ${x[0]==o[k]?'selected':''}>${esc(x[1])}</option>`).join('')}</select>`:`<input id="f_${k}" value="${esc(o[k])}">`}</label>`).join('');
+$('v').append(btn('Guardar',()=>{const n={...o};for(const[k,,op,num]of campos){let x=$('f_'+k).value.trim();if(num){x=Number(x.replace(',','.'));if(!(x>=0))return alert('Número no válido')}n[k]=x}ok(n)}))}
+function lista(t,arr,txt,editar,nuevo){$('v').innerHTML=`<h3>${t}</h3>`;if(rol!='Cajero')$('v').append(btn('+ Nuevo',nuevo));arr.forEach((o,i)=>{const d=document.createElement('div');d.className='c';d.innerHTML=txt(o)+'<br>';if(rol!='Cajero')d.append(btn('Editar',()=>editar(o,i)),' ',btn('Borrar',()=>{if(t=='Catálogo'&&[...D.rec.flatMap(r=>[r.prod,r.comp]),...D.fic.map(f=>f.cod)].includes(o.cod))return alert('Está en una receta o ficha');if(confirm('¿Borrar?')){arr.splice(i,1);save();ver(t)}}));$('v').append(d)})}
+const guardar=(t,arr,i,n)=>{if(i<0)arr.push(n);else arr[i]=n;save();ver(t)};
+const ops=()=>D.cat.map(a=>[a.cod,a.cod+' '+a.nom]);
+function ver(t){if(t=='Salir')return login();
+if(t=='Catálogo'){const e=(o,i=-1)=>form([['cod','Código'],['nom','Descripción'],['tipo','Tipo'],['cat','Categoría'],['um','UM'],['costo','Costo unitario',0,1],['min','Stock mínimo',0,1],['max','Stock máximo',0,1],['precio','Precio de venta',0,1]],o,n=>{if(!n.cod||!n.nom||D.cat.some((a,j)=>a.cod==n.cod&&j!=i))return alert('Falta código o nombre, o el código se repite');if(i>=0&&n.cod!=o.cod)return alert('El código no se puede cambiar');guardar(t,D.cat,i,n)});
+lista(t,D.cat,a=>`<b>${esc(a.cod)} ${esc(a.nom)}</b><br>${esc(a.um)} · ${rol=='Cajero'?'Precio '+f2(a.precio):'Costo '+f2(a.costo)}`,e,()=>e({costo:0,min:0,max:0,precio:0}))}
+if(t=='Recetas'){const e=(o,i=-1)=>form([['prod','Plato',ops()],['comp','Insumo',ops()],['cant','Cantidad bruta',0,1],['merma','Merma (0.03 = 3 %)',0,1]],o,n=>guardar(t,D.rec,i,n));
+lista(t,D.rec,r=>`<b>${esc(art(r.prod).nom)}</b>: ${esc(art(r.comp).nom)}<br>Bruta ${r.cant} ${esc(art(r.comp).um)} · Neta ${+(r.cant*(1-r.merma)).toFixed(3)} · Costo ${f2(r.cant*(art(r.comp).costo||0))}`,e,()=>e({cant:0,merma:0}))}
+if(t=='Fichas'){const e=(o,i=-1)=>form([['cod','Producto',ops()],['rend','Rendimiento (porciones)',0,1],['mo','Mano de obra / porción',0,1],['cif','CIF / porción',0,1],['otros','Otros gastos (% del costo MP)',0,1],['margen','Margen deseado %',0,1],['aplicado','Precio aplicado (0 = calculado)',0,1]],o,n=>guardar(t,D.fic,i,n));
+lista(t,D.fic,f=>{const c=ficha(f);return`<b>${esc(art(f.cod).nom)}</b><br>Costo MP ${f2(c.mp)} · por porción ${f2(c.E)}<br>Costo total/porción ${f2(c.I)}<br>Precio sin IVS ${f2(c.K)} · IVS ${f2(c.L)} · Venta ${f2(c.M)}<br>Aplicado ${f2(c.N)} · Margen ${f2(c.O)} (${f2(c.P*100)} %) · Food cost ${f2(c.Q*100)} %`},e,()=>e({rend:1,mo:0,cif:0,otros:5,margen:(cfg('Margen de utilidad')||.35)*100,aplicado:0}))}
+if(t=='Configuración'){form(D.cfg.map((c,i)=>[i,esc(c[0])]),D.cfg.map(c=>c[1]),n=>{D.cfg.forEach((c,i)=>{const x=n[i];c[1]=x!==''&&!isNaN(x)?+x:x});save();alert('Guardado')})}
+if(t=='Datos'){$('v').innerHTML='<p>Importar datos (reemplaza catálogo, recetas, fichas y configuración):</p><input type="file" id="a" accept=".json">';
+$('a').onchange=async e=>{try{const n=JSON.parse(await e.target.files[0].text());if(!['cfg','cat','rec','fic'].every(k=>Array.isArray(n[k])))throw 0;for(const k of ['cfg','cat','rec','fic'])D[k]=n[k];save();alert('Datos cargados')}catch(x){alert('Archivo no válido')}};
+$('v').append(btn('Exportar copia',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({cfg:D.cfg,cat:D.cat,rec:D.rec,fic:D.fic})]));a.download='copia_cafeteria.json';a.click()}))}}
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+login();
+</script></html>
