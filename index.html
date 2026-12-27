@@ -114,5 +114,14 @@ if(t=='Datos'){$('v').innerHTML='<p>Importar datos (reemplaza catálogo, recetas
 $('a').onchange=async e=>{try{const n=JSON.parse(await e.target.files[0].text());if(!['cfg','cat','rec','fic'].every(k=>Array.isArray(n[k])))throw 0;for(const k of ['cfg','cat','rec','fic'])D[k]=n[k];for(const k of ['mov','ven','tra','asi','arq','gas','soc','nom'])if(Array.isArray(n[k]))D[k]=n[k];save();alert('Datos cargados')}catch(x){alert('Archivo no válido')}};
 $('v').append(btn('Exportar copia',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({cfg:D.cfg,cat:D.cat,rec:D.rec,fic:D.fic,mov:D.mov,ven:D.ven,tra:D.tra,asi:D.asi,arq:D.arq,gas:D.gas,soc:D.soc,nom:D.nom})]));a.download='copia_cafeteria.json';a.click()}))}}
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-login();
+const PUB={"key_ops": ["verify"], "ext": true, "kty": "EC", "x": "biYIiY0_5-wKRg1mjpnsTgM8H_G4RvuqpxyjdLF_ibM", "y": "2f43Wrh1CkVCkU0uAaeir4pntGmLPd8nZ6T_mmBcAe8", "crv": "P-256"};
+const b64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+const dia0=()=>new Date().toLocaleDateString('en-CA');
+async function leer(clave){try{const[a,b]=clave.split('.');const k=await crypto.subtle.importKey('jwk',PUB,{name:'ECDSA',namedCurve:'P-256'},false,['verify']);if(!await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},k,b64(b),new TextEncoder().encode(a)))return null;const d=JSON.parse(atob(a));return d.id==D.id?d:null}catch(e){return null}}
+const vigente=d=>d&&dia0()>=(D.visto||'')&&(!d.v||dia0()<=d.v);
+async function arrancar(){if(!D.id){D.id=Array.from(crypto.getRandomValues(new Uint8Array(5)),x=>x.toString(16).padStart(2,'0')).join('').toUpperCase();save()}
+if(vigente(await leer(D.lic||''))){D.visto=dia0();save();return login()}
+$('n').innerHTML='';$('v').innerHTML=`<h3>Activación necesaria</h3><p>Sus datos están guardados. Envíe este código al administrador:</p><p class="tot">${D.id}</p><input id="k" placeholder="Pegue aquí su clave">`;
+$('v').append(btn('Activar',async()=>{const c=$('k').value.trim(),d=await leer(c);if(!d)return alert('Clave no válida para este equipo');if(d.e>(D.emit||'')){D.emit=d.e;D.visto=d.e<=dia0()?dia0():D.visto}if(!vigente(d))return alert('Clave vencida o fecha del teléfono incorrecta');D.lic=c;D.visto=dia0();save();login()}))}
+arrancar();
 </script></html>
