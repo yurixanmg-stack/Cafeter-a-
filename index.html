@@ -18,7 +18,20 @@ nav button{padding:6px 2px}</style>
 <script>
 let D={cfg:[],cat:[],rec:[],fic:[],us:null},rol;
 try{Object.assign(D,JSON.parse(localStorage.caf1||'{}'))}catch(e){}
-const $=i=>document.getElementById(i),save=()=>{try{localStorage.caf1=JSON.stringify(D)}catch(e){alert('No se pudo guardar')}};
+const $=i=>document.getElementById(i),save=()=>{marcar();try{localStorage.caf1=JSON.stringify(D)}catch(e){alert('No se pudo guardar')}};
+const COL=['cfg','cat','rec','fic','tra','mov','ven','asi','arq','gas','soc','nom'];
+const clave=(c,r)=>c+'~'+(c=='cfg'?r[0]:c=='cat'||c=='fic'?r.cod:c=='rec'?r.prod+'|'+r.comp:c=='soc'?r.nom:c=='asi'||c=='nom'?r.w+'|'+r.f:r.id);
+const huella=r=>{let h=5381;for(const ch of JSON.stringify(r))h=(h*33^ch.charCodeAt(0))>>>0;return h};
+// anota cuándo se creó, cambió o borró cada registro
+function marcar(){D.ts=D.ts||{};const antes=D.snap||{},ahora={},rep={};for(const c of COL)for(const r of D[c]||[]){if(['mov','ven','arq','gas','tra'].includes(c)&&!r.id){const j=JSON.stringify(r);rep[j]=(rep[j]||0)+1;r.id=D.mig?Date.now().toString(36)+Math.random().toString(36).slice(2,8):c+huella(r)+'-'+rep[j]}
+const K=clave(c,r);ahora[K]=huella(r);if(D.mig&&antes[K]!==ahora[K])D.ts[K]=Date.now()}
+if(D.mig)for(const K in antes)if(!(K in ahora))D.ts[K]=Date.now();D.snap=ahora;D.mig=true}
+function unir(o){if(!['cfg','cat','rec','fic'].every(c=>Array.isArray(o[c])))throw 0;marcar();const ot=o.ts||{};for(const c of COL){const M=new Map((D[c]||[]).map(r=>[clave(c,r),r])),N=new Map((o[c]||[]).map(r=>[clave(c,r),r]));
+for(const K of new Set([...N.keys(),...Object.keys(ot).filter(K=>K.startsWith(c+'~'))])){const tm=D.ts[K]||0,to=ot[K]||0;if(to>tm||(!tm&&!to&&!M.has(K))){if(N.has(K))M.set(K,N.get(K));else M.delete(K);if(to)D.ts[K]=to}}
+D[c]=[...M.values()];if(D[c][0]&&D[c][0].f&&c!='cfg')D[c].sort((a,b)=>String(a.f).localeCompare(String(b.f)))}
+D.snap={};for(const c of COL)for(const r of D[c])D.snap[clave(c,r)]=huella(r);save()}
+const paquete=()=>{marcar();const p={ts:D.ts};for(const c of COL)p[c]=D[c]||[];return new File([JSON.stringify(p)],'sincronizar_'+new Date().toLocaleDateString('en-CA')+'.json',{type:'application/json'})};
+function bajar(f){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const hash=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))].join('.');
 const f2=x=>(+x||0).toFixed(2),art=c=>D.cat.find(a=>a.cod==c)||{};
@@ -110,9 +123,10 @@ lista(t,D.rec,r=>`<b>${esc(art(r.prod).nom)}</b>: ${esc(art(r.comp).nom)}<br>Bru
 if(t=='Fichas'){const e=(o,i=-1)=>form([['cod','Producto',ops()],['rend','Rendimiento (porciones)',0,1],['mo','Mano de obra / porción',0,1],['cif','CIF / porción',0,1],['otros','Otros gastos (% del costo MP)',0,1],['margen','Margen deseado %',0,1],['aplicado','Precio aplicado (0 = calculado)',0,1]],o,n=>guardar(t,D.fic,i,n));
 lista(t,D.fic,f=>{const c=ficha(f);return`<b>${esc(art(f.cod).nom)}</b><br>Costo MP ${f2(c.mp)} · por porción ${f2(c.E)}<br>Costo total/porción ${f2(c.I)}<br>Precio sin IVS ${f2(c.K)} · IVS ${f2(c.L)} · Venta ${f2(c.M)}<br>Aplicado ${f2(c.N)} · Margen ${f2(c.O)} (${f2(c.P*100)} %) · Food cost ${f2(c.Q*100)} %`},e,()=>e({rend:1,mo:0,cif:0,otros:5,margen:(cfg('Margen de utilidad')||.35)*100,aplicado:0}))}
 if(t=='Configuración'){form(D.cfg.map((c,i)=>[i,esc(c[0])]),D.cfg.map(c=>c[1]),n=>{D.cfg.forEach((c,i)=>{const x=n[i];c[1]=x!==''&&!isNaN(x)?+x:x});save();alert('Guardado')})}
-if(t=='Datos'){$('v').innerHTML='<p>Importar datos (reemplaza catálogo, recetas, fichas y configuración):</p><input type="file" id="a" accept=".json">';
-$('a').onchange=async e=>{try{const n=JSON.parse(await e.target.files[0].text());if(!['cfg','cat','rec','fic'].every(k=>Array.isArray(n[k])))throw 0;for(const k of ['cfg','cat','rec','fic'])D[k]=n[k];for(const k of ['mov','ven','tra','asi','arq','gas','soc','nom'])if(Array.isArray(n[k]))D[k]=n[k];save();alert('Datos cargados')}catch(x){alert('Archivo no válido')}};
-$('v').append(btn('Exportar copia',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({cfg:D.cfg,cat:D.cat,rec:D.rec,fic:D.fic,mov:D.mov,ven:D.ven,tra:D.tra,asi:D.asi,arq:D.arq,gas:D.gas,soc:D.soc,nom:D.nom})]));a.download='copia_cafeteria.json';a.click()}))}}
+if(t=='Datos'){$('v').innerHTML='<h3>Sincronizar</h3><p>1. En un equipo, guarde el archivo y páselo al otro.<br>2. En el otro, únalo. Después repita al revés.</p><label>Unir datos recibidos<input type="file" id="u" accept=".json"></label><h3>Restaurar una copia</h3><p>Reemplaza lo que hay en este equipo.</p><input type="file" id="a" accept=".json">';
+$('v').insertBefore(btn('Guardar archivo para sincronizar',()=>bajar(paquete())),$('v').children[2]);
+$('u').onchange=async e=>{try{unir(JSON.parse(await e.target.files[0].text()));alert('Datos unidos')}catch(x){alert('Archivo no válido')}};
+$('a').onchange=async e=>{try{const n=JSON.parse(await e.target.files[0].text());if(!['cfg','cat','rec','fic'].every(k=>Array.isArray(n[k])))throw 0;if(!confirm('¿Reemplazar los datos de este equipo?'))return;for(const c of COL)if(Array.isArray(n[c]))D[c]=n[c];save();alert('Datos cargados')}catch(x){alert('Archivo no válido')}}}}
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 const PUB={"key_ops": ["verify"], "ext": true, "kty": "EC", "x": "biYIiY0_5-wKRg1mjpnsTgM8H_G4RvuqpxyjdLF_ibM", "y": "2f43Wrh1CkVCkU0uAaeir4pntGmLPd8nZ6T_mmBcAe8", "crv": "P-256"};
 const b64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
